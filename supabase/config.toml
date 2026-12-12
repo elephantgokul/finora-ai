@@ -1,0 +1,30 @@
+project_id = "finora-ai"
+
+[api]
+enabled = true
+port = 54321
+schemas = ["public", "storage", "graphql_public"]
+extra_search_path = ["public", "extensions"]
+max_rows = 1000
+
+[db]
+port = 54322
+major_version = 15
+
+[storage]
+enabled = true
+file_size_limit = "15MiB"
+
+[auth]
+enabled = true
+site_url = "http://localhost:4173"
+additional_redirect_urls = ["http://localhost:4173", "http://localhost:4173/dashboard/dashboard.html", "http://localhost:4173/reset-password.html"]
+
+[functions.extract-invoice]
+verify_jwt = true
+
+[functions.ai-assistant]
+verify_jwt = true
+
+[functions.payment-webhook]
+verify_jwt = false
