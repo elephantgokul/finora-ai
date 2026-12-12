@@ -78,6 +78,7 @@ The extraction function validates file ownership, member access, usage limits, M
 - The migration creates a non-public `financial-documents` bucket with a 15 MB limit for PDF, JPEG, PNG and WebP files.
 - Storage object names begin with the workspace UUID and user UUID. RLS policies require workspace membership; the browser uses short-lived signed links for viewing.
 - The signup flow stores `full_name` in auth metadata; a database trigger creates the profile, personal workspace, owner membership, default categories and Free plan row in the same transaction. The authenticated workspace RPC safely repairs or returns this setup if needed.
+- The production redirect allowlist is set for the GitHub Pages project URL. On hosted Supabase, configure a custom SMTP sender under Authentication settings before sending confirmation or recovery emails to users outside the Supabase organization; the built-in mailer is limited to team addresses and low send volume.
 - Test email confirmation and recovery redirects using the local origin above before deployment.
 
 ## Deploy to Vercel

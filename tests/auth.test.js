@@ -68,5 +68,6 @@ test('authentication failures map to useful safe messages', () => {
   assert.equal(authErrorMessage({ code: 'email_not_confirmed' }, 'login'), 'Confirm your email using the link we sent before logging in.');
   assert.match(authErrorMessage({ name: 'TypeError', message: 'Failed to fetch' }, 'signup'), /internet connection/i);
   assert.match(authErrorMessage({ code: 'over_email_send_rate_limit' }, 'signup'), /few minutes/i);
+  assert.match(authErrorMessage({ code: 'email_address_not_authorized' }, 'signup'), /custom SMTP/i);
   assert.match(authErrorMessage({ message: 'Database error saving new user' }, 'signup'), /creating your profile/i);
 });

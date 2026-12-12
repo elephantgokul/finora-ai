@@ -56,6 +56,9 @@ export function authErrorMessage(error, mode = 'login') {
   if (code.includes('over_email_send_rate_limit') || (normalized.includes('rate limit') && normalized.includes('email'))) {
     return 'Too many email requests were made. Wait a few minutes, then try again.';
   }
+  if (code.includes('email_address_not_authorized') || normalized.includes('email address not authorized')) {
+    return 'Supabase could not send a confirmation email to this address. Configure a custom SMTP sender in Supabase, then try again.';
+  }
   if (code.includes('signup_disabled') || normalized.includes('signups not allowed') || normalized.includes('signup is disabled')) {
     return 'New account registration is disabled for this project. Contact support for help.';
   }
