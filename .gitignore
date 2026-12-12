@@ -1,4 +1,6 @@
 node_modules/
+/assets/app.js
+/assets/app.css
 js/runtime-config.generated.js
 .env
 .env.*

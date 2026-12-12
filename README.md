@@ -1,6 +1,6 @@
 # Finora AI
 
-Finora AI is a static HTML/Tailwind/vanilla JavaScript SaaS frontend backed by Supabase Auth, PostgreSQL, private Storage and Edge Functions. The source is organized so you can run it locally and deploy the static pages to Vercel.
+Finora AI is a static HTML/Tailwind/vanilla JavaScript SaaS frontend backed by Supabase Auth, PostgreSQL, private Storage and Edge Functions. GitHub Pages is the primary static deployment; Vercel is optional.
 
 ## Current implementation
 
@@ -25,7 +25,7 @@ Finora AI is a static HTML/Tailwind/vanilla JavaScript SaaS frontend backed by S
 1. Open a terminal in the project folder and install packages:
 
    ```powershell
-   npm install
+   npm ci
    ```
 
 2. Copy the environment template and fill in the Supabase project URL and **publishable key** (the legacy anon key is also accepted):
@@ -34,7 +34,7 @@ Finora AI is a static HTML/Tailwind/vanilla JavaScript SaaS frontend backed by S
    Copy-Item .env.example .env
    ```
 
-   Set `SUPABASE_URL` and `SUPABASE_PUBLISHABLE_KEY` in `.env`. This key is meant for browser clients; database RLS policies are the security boundary. Never put a service-role key, Gemini key, payment secret, or webhook secret in frontend code.
+   Set `SUPABASE_URL` and `SUPABASE_PUBLISHABLE_KEY` in `.env`. Set `SUPPORT_EMAIL` if the contact form should open an email draft. The publishable key is meant for browser clients; database RLS policies are the security boundary. Never put a service-role key, Gemini key, payment secret, or webhook secret in frontend code.
 
 3. Link the database project and apply the migrations:
 
@@ -46,13 +46,13 @@ Finora AI is a static HTML/Tailwind/vanilla JavaScript SaaS frontend backed by S
 
    In the Supabase dashboard, set **Authentication → URL Configuration → Site URL** to `http://localhost:4173` and add the local redirect URLs in `supabase/config.toml` to the allow list. Configure email delivery/confirmation for your environment.
 
-4. Build and serve the app:
+4. Build and serve the generated `dist/` folder:
 
    ```powershell
    npm run dev
    ```
 
-   Open `http://localhost:4173`. `npm run build` writes the browser config from the Supabase values and compiles Tailwind and the JavaScript bundle. `npm run preview` serves an existing build.
+   Open `http://localhost:4173`. `npm run build` writes the browser config, compiles Tailwind and JavaScript, and copies only public site files into `dist/`. `npm run preview` serves that build.
 
 ## Configure Gemini extraction and assistant
 
@@ -64,11 +64,13 @@ Set the Edge Function secrets in Supabase (the Supabase runtime provides its URL
 npx supabase secrets set GEMINI_API_KEY=YOUR_GEMINI_API_KEY GEMINI_MODEL=gemini-4-hydrogen
 ```
 
-Deploy the functions:
+Deploy the functions (the connected Supabase GitHub integration also deploys changed functions declared in `supabase/config.toml` when `main` is pushed):
 
 ```powershell
 npx supabase functions deploy extract-invoice
 npx supabase functions deploy ai-assistant
+npx supabase functions deploy payment-webhook
+npx supabase functions deploy delete-account
 ```
 
 The extraction function validates file ownership, member access, usage limits, MIME type and size; preserves the source in a private bucket; validates returned dates/numbers and flags reconciliation differences; and stores results as `pending_review`. The AI does not mark records verified. Plan quotas are enforced in the Edge Function with an atomic SQL counter.
@@ -78,18 +80,21 @@ The extraction function validates file ownership, member access, usage limits, M
 - The migration creates a non-public `financial-documents` bucket with a 15 MB limit for PDF, JPEG, PNG and WebP files.
 - Storage object names begin with the workspace UUID and user UUID. RLS policies require workspace membership; the browser uses short-lived signed links for viewing.
 - The signup flow stores `full_name` in auth metadata; a database trigger creates the profile, personal workspace, owner membership, default categories and Free plan row in the same transaction. The authenticated workspace RPC safely repairs or returns this setup if needed.
+- The `delete-account` Edge Function removes private files before deleting an account. Deleting an owner removes that owner's entire workspace and relational data; deletion is refused while the user is a member of a workspace owned by someone else. There is not yet a self-service deletion control in the UI.
 - The production redirect allowlist is set for the GitHub Pages project URL. On hosted Supabase, configure a custom SMTP sender under Authentication settings before sending confirmation or recovery emails to users outside the Supabase organization; the built-in mailer is limited to team addresses and low send volume.
 - Test email confirmation and recovery redirects using the local origin above before deployment.
 
-## Deploy to Vercel
+## Deploy to GitHub Pages (primary)
 
-1. Push this repository to a private or public GitHub repository; verify no `.env`, API keys or service-role credentials are tracked.
-2. Import the repository in Vercel.
-3. Set `SUPABASE_URL` and `SUPABASE_PUBLISHABLE_KEY` as Vercel build environment variables for each deployment environment.
-4. Use `npm run build` as the build command and `.` as the output directory. `vercel.json` includes these defaults.
-5. Add the production domain to Supabase Auth’s Site URL and redirect URL allow list. Configure email templates and SMTP.
-6. Deploy migrations and functions to the linked Supabase project. Add only server-side keys to Supabase Edge Function secrets.
-7. Use a staging Supabase project to verify Auth, RLS, Storage, extraction and browser deep links before production.
+1. Push to the `main` branch. The workflow runs `npm ci`, `npm test`, and `npm run build`, then deploys `dist/`.
+2. In GitHub repository settings, set Pages to **GitHub Actions**.
+3. Add repository Actions variables `SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEY`, and optionally `SUPPORT_EMAIL`. The publishable key is public; do not add service-role or provider secrets as frontend build variables.
+4. In Supabase Authentication → URL Configuration, use `https://elephantgokul.github.io/finora-ai/` as the Site URL and allow the root, dashboard, and password-reset redirect URLs listed in `supabase/config.toml`.
+5. Configure SMTP for confirmation and recovery email. GitHub Pages hosts static files only; apply migrations and deploy Edge Functions separately in Supabase.
+
+## Deploy to Vercel (optional)
+
+Import the same repository, set `npm run build` as the build command and `dist` as the output directory. Set `SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEY`, and optionally `SUPPORT_EMAIL` as build variables. Add the Vercel production domain and its auth callback paths to Supabase Authentication → URL Configuration. `vercel.json` supplies response security headers including CSP and frame protections. GitHub Pages cannot set HTTP response headers; its CSP meta tag applies, but browsers ignore `frame-ancestors` in meta policies, so Pages cannot prevent framing.
 
 ## Billing status and provider setup
 
@@ -113,6 +118,7 @@ End-to-end cloud checks require a controlled inbox for confirmation emails and s
 5. Expense/category/vendor/income CRUD, filters, original-currency handling, CSV export and mobile layouts.
 6. Assistant membership boundary, plan enforcement, usage limits and prompt-injection content in uploaded documents.
 7. Payment webhook valid/invalid signature, duplicate events, renewal, failure, cancellation and sandbox subscription mapping.
+8. Workspace ownership transfer and A/B isolation checks in [workspace-isolation.md](supabase/tests/workspace-isolation.md).
 
 ## Project layout
 

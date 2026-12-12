@@ -23,10 +23,13 @@ export function toast(message, kind = 'success') {
   if (!stack) { stack = document.createElement('div'); stack.className = 'toast-stack'; stack.setAttribute('aria-live', 'polite'); document.body.append(stack); }
   const item = document.createElement('div'); item.className = `toast ${kind === 'error' ? 'error' : ''}`; item.textContent = message; stack.append(item); setTimeout(() => item.remove(), 4200);
 }
+export function buildCsv(records, columns) {
+  const quote = v => `"${String(v ?? '').replaceAll('"', '""')}"`;
+  return [columns.map(column => quote(column.label)).join(','), ...records.map(row => columns.map(column => quote(typeof column.value === 'function' ? column.value(row) : row[column.value])).join(','))].join('\r\n');
+}
 export function csvDownload(filename, records, columns) {
   if (!records.length) { toast('There are no records to export for this selection.', 'error'); return; }
-  const quote = v => `"${String(v ?? '').replaceAll('"', '""')}"`;
-  const csv = [columns.map(c => quote(c.label)).join(','), ...records.map(row => columns.map(c => quote(typeof c.value === 'function' ? c.value(row) : row[c.value])).join(','))].join('\r\n');
+  const csv = buildCsv(records, columns);
   const link = document.createElement('a'); link.href = URL.createObjectURL(new Blob(['\ufeff', csv], { type: 'text/csv;charset=utf-8' })); link.download = filename; link.click(); URL.revokeObjectURL(link.href);
 }
 export const monthStart = (date = new Date()) => new Date(date.getFullYear(), date.getMonth(), 1);
