@@ -175,22 +175,27 @@ the end of this file.
 ## Bug 10 — Build output and deployment security
 
 - **Original problem:** Vercel published the repository root, and Pages lacked
-  HTTP security headers.
-- **Root cause:** Deployment targets differed and Pages cannot set response
-  headers.
+  HTTP security headers. The Supabase GitHub connection applied migrations but
+  did not deploy changed Edge Functions.
+- **Root cause:** Deployment targets differed, Pages cannot set response
+  headers, and no Supabase CLI deployment workflow or GitHub access-token
+  secret existed.
 - **Fix:** Build now creates a public-only `dist/` directory used by both
   deployments. Vercel has CSP and security headers; every HTML file has the CSP
   meta policy. The workflow uses the same build command, and README identifies
   GitHub Pages as primary. `frame-ancestors` in a meta policy is ignored by
   browsers and is enforced only by Vercel's response header.
 - **Files:** `scripts/build.mjs`, `scripts/serve.mjs`,
-  `.github/workflows/main.yml`, `vercel.json`, `.gitignore`, `README.md`, all
+  `.github/workflows/main.yml`, `.github/workflows/supabase-functions.yml`,
+  `vercel.json`, `.gitignore`, `README.md`, all
   root and dashboard HTML pages.
 - **Tests/results:** Production-configured build succeeded and `dist/` contains
   only site HTML, dashboard pages, assets and `.nojekyll`. No Vercel deployment
   was run.
 - **Limitations:** GitHub Pages cannot provide `X-Frame-Options` or enforce
   `frame-ancestors`; use Vercel if HTTP-level frame protection is required.
+  Edge Function deployment is skipped until the repository Actions secret
+  `SUPABASE_ACCESS_TOKEN` is set.
 
 ## Bug 11 — Storage isolation and path validation
 
@@ -279,5 +284,9 @@ the end of this file.
   both `202612120001 finora_core` and `202612120002 finora_fixes`. A read-only
   catalog check confirmed the aggregate RPC is invoker-rights, the owner
   foreign key cascades, RLS remains enabled on all 15 application tables, and
-  the normalized invoice unique index exists. Frontend and Edge Function
-  release status will be recorded after the GitHub deployments finish.
+  the normalized invoice unique index exists.
+- GitHub Pages deployment for commit `37d31cf` completed successfully. The
+  Supabase Edge Function list still shows only the three older functions; the
+  new CI workflow deploys all four after `SUPABASE_ACCESS_TOKEN` is added to
+  repository Actions secrets. That secret is not currently configured, so the
+  production Edge Function code is not yet released.

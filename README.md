@@ -64,14 +64,17 @@ Set the Edge Function secrets in Supabase (the Supabase runtime provides its URL
 npx supabase secrets set GEMINI_API_KEY=YOUR_GEMINI_API_KEY GEMINI_MODEL=gemini-4-hydrogen
 ```
 
-Deploy the functions (the connected Supabase GitHub integration also deploys changed functions declared in `supabase/config.toml` when `main` is pushed):
+Deploy all functions after authenticating the Supabase CLI:
 
 ```powershell
-npx supabase functions deploy extract-invoice
-npx supabase functions deploy ai-assistant
-npx supabase functions deploy payment-webhook
-npx supabase functions deploy delete-account
+npx supabase login
+npx supabase functions deploy --project-ref krcvrvvdyhtiyadpqlju --yes
 ```
+
+GitHub Actions can deploy them on pushes to `main`. Add a repository Actions
+secret named `SUPABASE_ACCESS_TOKEN`; the workflow skips deployment with a
+warning while this secret is absent. The token is used only by the workflow and
+is never added to the frontend build.
 
 The extraction function validates file ownership, member access, usage limits, MIME type and size; preserves the source in a private bucket; validates returned dates/numbers and flags reconciliation differences; and stores results as `pending_review`. The AI does not mark records verified. Plan quotas are enforced in the Edge Function with an atomic SQL counter.
 
@@ -90,7 +93,7 @@ The extraction function validates file ownership, member access, usage limits, M
 2. In GitHub repository settings, set Pages to **GitHub Actions**.
 3. Add repository Actions variables `SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEY`, and optionally `SUPPORT_EMAIL`. The publishable key is public; do not add service-role or provider secrets as frontend build variables.
 4. In Supabase Authentication → URL Configuration, use `https://elephantgokul.github.io/finora-ai/` as the Site URL and allow the root, dashboard, and password-reset redirect URLs listed in `supabase/config.toml`.
-5. Configure SMTP for confirmation and recovery email. GitHub Pages hosts static files only; apply migrations and deploy Edge Functions separately in Supabase.
+5. Configure SMTP for confirmation and recovery email. The Supabase GitHub integration applies database migrations; Edge Functions deploy through `.github/workflows/supabase-functions.yml` when the repository Actions secret `SUPABASE_ACCESS_TOKEN` is configured. GitHub Pages hosts only the static frontend.
 
 ## Deploy to Vercel (optional)
 
