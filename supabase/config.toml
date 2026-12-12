@@ -20,6 +20,13 @@ enabled = true
 site_url = "http://localhost:4173"
 additional_redirect_urls = ["http://localhost:4173", "http://localhost:4173/dashboard/dashboard.html", "http://localhost:4173/reset-password.html"]
 
+[remotes.production]
+project_id = "krcvrvvdyhtiyadpqlju"
+
+[remotes.production.auth]
+site_url = "https://elephantgokul.github.io/finora-ai/"
+additional_redirect_urls = ["https://elephantgokul.github.io/finora-ai/", "https://elephantgokul.github.io/finora-ai/dashboard/dashboard.html", "https://elephantgokul.github.io/finora-ai/reset-password.html"]
+
 [functions.extract-invoice]
 verify_jwt = true
 

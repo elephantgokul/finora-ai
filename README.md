@@ -6,7 +6,7 @@ Finora AI is a static HTML/Tailwind/vanilla JavaScript SaaS frontend backed by S
 
 - Public product, feature, pricing, about, contact, privacy and terms pages.
 - Email/password signup, login, email confirmation, password reset, logout and private-page auth checks through Supabase Auth.
-- Multi-workspace-ready database tables and RLS policies. First login creates a private personal workspace and default expense categories.
+- Multi-workspace-ready database tables and RLS policies. Account creation creates the profile, private personal workspace, membership, default expense categories and Free plan atomically.
 - Invoice list, manual entry, private PDF/image upload, duplicate SHA-256 detection, Gemini structured extraction, retry, review and verification workflow.
 - Expense CRUD, categories, vendors, income transactions, dashboard charts, original-currency filtering and CSV reports/exports.
 - Read-only AI assistant Edge Function that loads only authorized workspace aggregates and passes that bounded fact set to Gemini.
@@ -28,13 +28,13 @@ Finora AI is a static HTML/Tailwind/vanilla JavaScript SaaS frontend backed by S
    npm install
    ```
 
-2. Copy the environment template and fill in the Supabase project URL and **anon/public key**:
+2. Copy the environment template and fill in the Supabase project URL and **publishable key** (the legacy anon key is also accepted):
 
    ```powershell
    Copy-Item .env.example .env
    ```
 
-   Set `SUPABASE_URL` and `SUPABASE_ANON_KEY` in `.env`. The anon key is meant for browser clients; the database RLS policies are the security boundary. Never put a service-role key, Gemini key, payment secret, or webhook secret in frontend code.
+   Set `SUPABASE_URL` and `SUPABASE_PUBLISHABLE_KEY` in `.env`. This key is meant for browser clients; database RLS policies are the security boundary. Never put a service-role key, Gemini key, payment secret, or webhook secret in frontend code.
 
 3. Link the database project and apply the migrations:
 
@@ -44,7 +44,7 @@ Finora AI is a static HTML/Tailwind/vanilla JavaScript SaaS frontend backed by S
    npx supabase db push
    ```
 
-   In the Supabase dashboard, set **Authentication → URL Configuration → Site URL** to `http://localhost:4173` and add `http://localhost:4173/**` (or the explicit redirect URLs in `supabase/config.toml`) to the redirect allow list. Configure email delivery/confirmation for your environment.
+   In the Supabase dashboard, set **Authentication → URL Configuration → Site URL** to `http://localhost:4173` and add the local redirect URLs in `supabase/config.toml` to the allow list. Configure email delivery/confirmation for your environment.
 
 4. Build and serve the app:
 
@@ -52,7 +52,7 @@ Finora AI is a static HTML/Tailwind/vanilla JavaScript SaaS frontend backed by S
    npm run dev
    ```
 
-   Open `http://localhost:4173`. `npm run build` writes the browser config from the two Supabase values and compiles Tailwind and the JavaScript bundle. `npm run preview` serves an existing build.
+   Open `http://localhost:4173`. `npm run build` writes the browser config from the Supabase values and compiles Tailwind and the JavaScript bundle. `npm run preview` serves an existing build.
 
 ## Configure Gemini extraction and assistant
 
@@ -77,14 +77,14 @@ The extraction function validates file ownership, member access, usage limits, M
 
 - The migration creates a non-public `financial-documents` bucket with a 15 MB limit for PDF, JPEG, PNG and WebP files.
 - Storage object names begin with the workspace UUID and user UUID. RLS policies require workspace membership; the browser uses short-lived signed links for viewing.
-- The signup flow stores `full_name` in auth metadata; a trigger creates the profile. The first authenticated workspace call creates a personal workspace, default categories and a Free plan row.
+- The signup flow stores `full_name` in auth metadata; a database trigger creates the profile, personal workspace, owner membership, default categories and Free plan row in the same transaction. The authenticated workspace RPC safely repairs or returns this setup if needed.
 - Test email confirmation and recovery redirects using the local origin above before deployment.
 
 ## Deploy to Vercel
 
 1. Push this repository to a private or public GitHub repository; verify no `.env`, API keys or service-role credentials are tracked.
 2. Import the repository in Vercel.
-3. Set `SUPABASE_URL` and `SUPABASE_ANON_KEY` as Vercel build environment variables for each deployment environment.
+3. Set `SUPABASE_URL` and `SUPABASE_PUBLISHABLE_KEY` as Vercel build environment variables for each deployment environment.
 4. Use `npm run build` as the build command and `.` as the output directory. `vercel.json` includes these defaults.
 5. Add the production domain to Supabase Auth’s Site URL and redirect URL allow list. Configure email templates and SMTP.
 6. Deploy migrations and functions to the linked Supabase project. Add only server-side keys to Supabase Edge Function secrets.
@@ -103,7 +103,7 @@ The app shows configurable Free, Starter, Pro and Business tiers and a developme
 
 ## Critical workflow checks
 
-The repository does not contain Supabase credentials or payment accounts, so end-to-end cloud checks cannot be run from this checkout. After configuration, verify:
+End-to-end cloud checks require a controlled inbox for confirmation emails and server-side provider accounts for optional features. Verify:
 
 1. Signup, email confirmation, login, logout, reset and unauthenticated redirects.
 2. Workspace creation and account A/B access isolation in SQL/API tests.

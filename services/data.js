@@ -2,23 +2,30 @@ import { createClient } from '@supabase/supabase-js';
 import * as tus from 'tus-js-client';
 import { config } from '../js/runtime-config.generated.js';
 
-export const configured = Boolean(config.supabaseUrl && config.supabaseAnonKey);
-export const supabase = configured ? createClient(config.supabaseUrl, config.supabaseAnonKey, { auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true } }) : null;
+const publishableKey = config.supabasePublishableKey || config.supabaseAnonKey || '';
+export const configured = Boolean(config.supabaseUrl && publishableKey);
+export const supabase = configured ? createClient(config.supabaseUrl, publishableKey, { auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true } }) : null;
 let context;
+supabase?.auth.onAuthStateChange((event) => {
+  if (event === 'SIGNED_OUT' || event === 'USER_UPDATED') context = null;
+});
 export async function requireWorkspace() {
-  if (!configured) throw new Error('Supabase is not configured yet. Add SUPABASE_URL and SUPABASE_ANON_KEY to .env, then rebuild.');
-  if (context) return context;
+  if (!configured) throw new Error('Finora authentication is not configured. Set SUPABASE_URL and SUPABASE_PUBLISHABLE_KEY, then rebuild.');
   const { data: { user }, error: authError } = await supabase.auth.getUser();
   if (authError || !user) throw new Error('Your session has expired. Please log in again.');
+  if (context?.user?.id === user.id) return context;
   const { data: workspaceId, error: wsError } = await supabase.rpc('ensure_personal_workspace');
-  if (wsError) throw new Error('Workspace setup failed. Apply the Supabase migrations and try again.');
-  const [{ data: profile }, { data: workspace }, { data: membership }] = await Promise.all([
+  if (wsError) throw new Error(`Workspace setup failed: ${wsError.message || 'apply the Supabase migrations, then try again.'}`);
+  const [profileResult, workspaceResult, membershipResult] = await Promise.all([
     supabase.from('profiles').select('*').eq('id', user.id).maybeSingle(),
     supabase.from('workspaces').select('*').eq('id', workspaceId).single(),
     supabase.from('workspace_members').select('role').eq('workspace_id', workspaceId).eq('user_id', user.id).single()
   ]);
-  if (!workspace || !membership) throw new Error('This account does not have access to a workspace.');
-  context = { user, profile, workspace, role: membership.role };
+  for (const response of [profileResult, workspaceResult, membershipResult]) {
+    if (response.error) throw new Error(`Workspace data could not be loaded: ${response.error.message}`);
+  }
+  if (!workspaceResult.data || !membershipResult.data) throw new Error('This account does not have access to a workspace.');
+  context = { user, profile: profileResult.data, workspace: workspaceResult.data, role: membershipResult.data.role };
   return context;
 }
 export function clearContext() { context = null; }
@@ -78,7 +85,7 @@ export async function uploadDocument(file, kind = 'invoice', onProgress = () => 
   await new Promise((resolve,reject)=>{
     const upload = new tus.Upload(file, {
       endpoint: `${host}/storage/v1/upload/resumable`,
-      headers: { authorization: `Bearer ${session.access_token}`, apikey: config.supabaseAnonKey },
+      headers: { authorization: `Bearer ${session.access_token}`, apikey: publishableKey },
       uploadDataDuringCreation: true, chunkSize: 6 * 1024 * 1024, retryDelays: [0,3000,5000,10000,20000],
       removeFingerprintOnSuccess: true,
       metadata: { bucketName: 'financial-documents', objectName: path, contentType: file.type, cacheControl: '3600' },

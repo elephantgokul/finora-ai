@@ -153,14 +153,28 @@ do $$ declare t text; begin
 end $$;
 
 create or replace function public.handle_new_user() returns trigger language plpgsql security definer set search_path=public,pg_temp as $$
-begin insert into public.profiles(id,full_name,email) values(new.id,coalesce(new.raw_user_meta_data->>'full_name',''),new.email) on conflict(id) do update set email=excluded.email; return new; end $$;
+declare wid uuid; full_name text:=coalesce(nullif(trim(new.raw_user_meta_data->>'full_name'),''),'');
+begin
+  insert into public.profiles(id,full_name,email) values(new.id,full_name,new.email)
+    on conflict(id) do update set full_name=excluded.full_name,email=excluded.email;
+  insert into public.workspaces(name,owner_id)
+    values(coalesce(nullif(full_name,''),'My') || '''s workspace',new.id) returning id into wid;
+  insert into public.workspace_members(workspace_id,user_id,role) values(wid,new.id,'owner');
+  insert into public.expense_categories(workspace_id,name,is_default) values
+    (wid,'Office Supplies',true),(wid,'Travel',true),(wid,'Transportation',true),(wid,'Food',true),(wid,'Software',true),(wid,'Marketing',true),
+    (wid,'Salaries',true),(wid,'Rent',true),(wid,'Utilities',true),(wid,'Equipment',true),(wid,'Taxes',true),(wid,'Other',true);
+  insert into public.subscriptions(workspace_id,plan_id,provider,status) values(wid,'free','development','active');
+  return new;
+end $$;
 drop trigger if exists on_auth_user_created_profile on auth.users;
 create trigger on_auth_user_created_profile after insert on auth.users for each row execute function public.handle_new_user();
+revoke all on function public.handle_new_user() from public,anon,authenticated;
 
 create or replace function public.ensure_personal_workspace() returns uuid language plpgsql security definer set search_path=public,pg_temp as $$
 declare uid uuid:=auth.uid(); wid uuid;
 begin
   if uid is null then raise exception 'Authentication required'; end if;
+  perform pg_advisory_xact_lock(hashtextextended(uid::text, 731942));
   insert into public.profiles(id,email) select id,email from auth.users where id=uid on conflict(id) do nothing;
   select workspace_id into wid from public.workspace_members where user_id=uid order by joined_at limit 1;
   if wid is not null then return wid; end if;
