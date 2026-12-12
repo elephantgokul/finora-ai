@@ -72,9 +72,36 @@ npx supabase functions deploy --project-ref krcvrvvdyhtiyadpqlju --yes
 ```
 
 GitHub Actions can deploy them on pushes to `main`. Add a repository Actions
-secret named `SUPABASE_ACCESS_TOKEN`; the workflow skips deployment with a
-warning while this secret is absent. The token is used only by the workflow and
-is never added to the frontend build.
+secret named `SUPABASE_ACCESS_TOKEN`. The deployment workflow fails with a
+clear error if the secret is missing. It sets `SUPABASE_PROJECT_REF` to the
+Finora project reference in the workflow, so no separate Actions variable is
+required. The project reference is public; the access token is never printed or
+included in the frontend build.
+
+### Production Edge Function configuration
+
+Supabase injects `SUPABASE_URL`, `SUPABASE_ANON_KEY`, and
+`SUPABASE_SERVICE_ROLE_KEY` into the function runtime. The functions use the
+legacy key variable names supplied by Supabase; do not create custom copies,
+put them in GitHub, or include them in the frontend. In particular,
+`SUPABASE_SERVICE_ROLE_KEY` bypasses RLS and must remain server-side.
+
+Configure only the custom values needed for enabled integrations:
+
+| Name | Used by | Required when |
+| --- | --- | --- |
+| `GEMINI_API_KEY` | `extract-invoice`, `ai-assistant` | Required to run invoice extraction or AI answers. |
+| `GEMINI_MODEL` | `extract-invoice`, `ai-assistant` | Optional; defaults to `gemini-4-hydrogen`. Set a model enabled for the key's account. |
+| `PAYMENT_PROVIDER` | `payment-webhook` | Required to accept webhook traffic; choose `razorpay` or `stripe`. |
+| `RAZORPAY_WEBHOOK_SECRET` | `payment-webhook` | Required when `PAYMENT_PROVIDER=razorpay`. |
+| `STRIPE_WEBHOOK_SECRET` | `payment-webhook` | Required when `PAYMENT_PROVIDER=stripe`. |
+
+`delete-account` and the database operations in other functions need no custom
+Supabase URL or service key; Supabase supplies those runtime values. Checkout
+and cancellation APIs are not implemented, so `RAZORPAY_KEY_ID`,
+`RAZORPAY_KEY_SECRET`, and `STRIPE_SECRET_KEY` are not currently read or needed.
+Add secrets directly in Supabase Dashboard → Edge Functions → Secrets. Never
+paste their values into this repository, GitHub Actions logs, or Codex chat.
 
 The extraction function validates file ownership, member access, usage limits, MIME type and size; preserves the source in a private bucket; validates returned dates/numbers and flags reconciliation differences; and stores results as `pending_review`. The AI does not mark records verified. Plan quotas are enforced in the Edge Function with an atomic SQL counter.
 
@@ -84,7 +111,7 @@ The extraction function validates file ownership, member access, usage limits, M
 - Storage object names begin with the workspace UUID and user UUID. RLS policies require workspace membership; the browser uses short-lived signed links for viewing.
 - The signup flow stores `full_name` in auth metadata; a database trigger creates the profile, personal workspace, owner membership, default categories and Free plan row in the same transaction. The authenticated workspace RPC safely repairs or returns this setup if needed.
 - The `delete-account` Edge Function removes private files before deleting an account. Deleting an owner removes that owner's entire workspace and relational data; deletion is refused while the user is a member of a workspace owned by someone else. There is not yet a self-service deletion control in the UI.
-- The production redirect allowlist is set for the GitHub Pages project URL. On hosted Supabase, configure a custom SMTP sender under Authentication settings before sending confirmation or recovery emails to users outside the Supabase organization; the built-in mailer is limited to team addresses and low send volume.
+- The production redirect allowlist is set for the GitHub Pages project URL. Custom SMTP is disabled in the production project; the built-in mailer is limited to team addresses and low send volume.
 - Test email confirmation and recovery redirects using the local origin above before deployment.
 
 ## Deploy to GitHub Pages (primary)
@@ -93,7 +120,27 @@ The extraction function validates file ownership, member access, usage limits, M
 2. In GitHub repository settings, set Pages to **GitHub Actions**.
 3. Add repository Actions variables `SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEY`, and optionally `SUPPORT_EMAIL`. The publishable key is public; do not add service-role or provider secrets as frontend build variables.
 4. In Supabase Authentication → URL Configuration, use `https://elephantgokul.github.io/finora-ai/` as the Site URL and allow the root, dashboard, and password-reset redirect URLs listed in `supabase/config.toml`.
-5. Configure SMTP for confirmation and recovery email. The Supabase GitHub integration applies database migrations; Edge Functions deploy through `.github/workflows/supabase-functions.yml` when the repository Actions secret `SUPABASE_ACCESS_TOKEN` is configured. GitHub Pages hosts only the static frontend.
+5. Configure SMTP for confirmation and recovery email (steps below). The Supabase GitHub integration applies database migrations; Edge Functions deploy through `.github/workflows/supabase-functions.yml` when the repository Actions secret `SUPABASE_ACCESS_TOKEN` is configured. GitHub Pages hosts only the static frontend.
+
+### Configure production confirmation email
+
+In the Supabase project, open **Authentication → Emails → SMTP Settings** and
+enable custom SMTP. Enter the SMTP values from your email provider:
+
+- **SMTP host** and **port** (use the provider's authenticated SMTP submission settings).
+- **SMTP username** and **password**.
+- **Sender email** on a domain verified with that provider.
+- **Sender name**, for example `Finora AI`.
+
+Complete the provider's domain verification, including its required SPF/DKIM
+DNS records. Save the settings and send a provider/Supabase test email. Keep
+**Allow new users to sign up**, **Email auth**, and **Confirm email** enabled.
+Keep the configured Site URL and redirect allowlist pointed to the Finora
+GitHub Pages URLs. Do not enter SMTP credentials in the repository or website.
+
+Supabase does not supply the host, port, username, password, or verified sender
+for your chosen email provider; obtain those from that provider. [Supabase SMTP
+setup guide](https://supabase.com/docs/guides/auth/auth-smtp).
 
 ## Deploy to Vercel (optional)
 

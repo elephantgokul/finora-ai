@@ -194,8 +194,9 @@ the end of this file.
   was run.
 - **Limitations:** GitHub Pages cannot provide `X-Frame-Options` or enforce
   `frame-ancestors`; use Vercel if HTTP-level frame protection is required.
-  Edge Function deployment is skipped until the repository Actions secret
-  `SUPABASE_ACCESS_TOKEN` is set.
+  Edge Function deployment fails early with a clear message until the
+  repository Actions secret `SUPABASE_ACCESS_TOKEN` is set. The workflow only
+  exposes the token to validation and deployment steps.
 
 ## Bug 11 — Storage isolation and path validation
 
